@@ -1,6 +1,6 @@
 // PENTING: naikkan angka versi ini SETIAP kali ada file yang diedit,
 // jika tidak, HP staf akan tetap memuat versi lama dari cache.
-const CACHE = 'br_kr-penjualan-v1.0.0';
+const CACHE = 'br_kr-penjualan-v1.1.0';
 const ASSETS = [
   './',
   './index.html',
