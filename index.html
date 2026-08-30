@@ -47,7 +47,7 @@ input,select,button{font-family:inherit;font-size:15px;}
    HEADER — 2 baris: judul + status | tanggal + gear
    ============================================================ */
 header{
-  background:#0a5900;
+  background:var(--merah);
   color:#fff;
   padding:14px 16px 0;
   position:sticky;top:0;z-index:20;
@@ -689,6 +689,7 @@ main{padding:16px;max-width:560px;margin:0 auto;padding-bottom:90px;}
      tapi disusun rapi: util generik dulu, baru yang bergantung data.
      ============================================================ -->
 <script src="core-toast.js"></script>
+<script src="core-nav.js"></script>
 <script src="core-confirm.js"></script>
 <script src="core-format.js"></script>
 <script src="core-settings.js"></script>
@@ -740,10 +741,10 @@ const ITEMS=MENU_DATA.items.map(a=>({id:a[0],nama:a[1],harga:a[2],ch:a[3],kat:KA
    BACKUP, PENCOCOKAN, dan FORMAT yang sebelumnya ~900 baris ditulis
    manual di sini, sekarang tinggal dirakit dari koleksi modul.
    ============================================================ */
-CoreSettings.init({ outletKey:'br_kr_outlet', waKey:'br_kr_nomor_wa' });
+CoreSettings.init({ outletKey:'cdo_outlet', waKey:'cdo_nomor_wa' });
 
 CorePin.init({
-  storageKey:'br_kr_pin',
+  storageKey:'cdo_pin',
   judulBuka:'Pengaturan',
   subBuka:'Masukkan PIN untuk membuka Pengaturan',
   onUnlocked: function(){ bukaPengaturan(); }
@@ -752,9 +753,9 @@ CorePin.init({
 CoreLock.init({ field:'exported' });
 
 // keranjang utama ("nota berjalan") + keranjang kedua khusus modal "Edit Nota"
-CoreCart.init({ items: ITEMS, frekuensiKey:'br_kr_frekuensi_menu' });
+CoreCart.init({ items: ITEMS, frekuensiKey:'cdo_frekuensi_menu' });
 const editCart = CoreCart.buatInstance();
-editCart.init({ items: ITEMS, frekuensiKey:'br_kr_frekuensi_menu' });
+editCart.init({ items: ITEMS, frekuensiKey:'cdo_frekuensi_menu' });
 
 let channel=0;
 let state={tanggal:'',trx:[],struk:{omzet:'',item:''},exported:false};
@@ -772,7 +773,7 @@ CoreReconcile.init({
 
 CoreBackup.init({
   db: CoreDB,
-  reminderKey:'br_kr_last_backup',
+  reminderKey:'cdo_last_backup',
   reminderHari:7,
   mergeArrayField:'trx',
   mergeKeyField:'waktu',
@@ -964,6 +965,7 @@ function bukaEditNota(i){
   document.getElementById('modalCariHasil').innerHTML='';
   renderModalEdit();
   document.getElementById('modalOverlay').classList.remove('hidden');
+  navModalId=CoreNav.push(()=>{ navModalId=null; bersihkanModal(); },'modalEditNota');
 }
 
 function renderModalEdit(){
@@ -998,6 +1000,13 @@ async function simpanEdit(){
 }
 
 function tutupModal(){
+  if(navModalId!==null){ CoreNav.pop(); return; }
+  bersihkanModal();
+}
+
+// Isi asli tutupModal — dipisah supaya bisa dipanggil dari callback CoreNav
+// saat user menekan tombol back HP, bukan tombol Batal di layar.
+function bersihkanModal(){
   document.getElementById('modalOverlay').classList.add('hidden');
   editNotaIdx=null;editCart.kosongkanKeranjang();
   document.getElementById('modalCari').value='';
@@ -1060,7 +1069,7 @@ function buildWAText(){
   const item=totalItem();
   const nota=state.trx.length;
   const outlet=CoreSettings.getOutlet();
-  return `IP_MS_${outlet?' '+outlet:''}\nTanggal: ${tgl}\nTotal: ${omzet}\nJumlah item: ${item} | Nota: ${nota}\n✓ Data sudah cocok`;
+  return `IP_FC_${outlet?' '+outlet:''}\nTanggal: ${tgl}\nTotal: ${omzet}\nJumlah item: ${item} | Nota: ${nota}\n✓ Data sudah cocok`;
 }
 function updateWASection(){
   const nomor=CoreSettings.getWaNumber();
@@ -1103,7 +1112,7 @@ async function exportExcel(){
     strukItem: state.struk.item, strukOmzet: state.struk.omzet
   });
   const sheet2=CoreExport.sheetDetailNotaKatalog({ trx: state.trx });
-  const defNama=`IP_MS_${CoreSettings.getOutlet()}_${state.tanggal}`;
+  const defNama=`IP_FC_${CoreSettings.getOutlet()}_${state.tanggal}`;
 
   await CoreExport.unduh({
     sheets:[{nama:'Rekap Item',ws:sheet1},{nama:'Detail Nota',ws:sheet2}],
@@ -1124,7 +1133,7 @@ async function backupJSON(){
   const outlet=CoreSettings.getOutlet();
   const today=CoreFormat.todayStr();
   await CoreBackup.unduh({
-    namaFileDefault:`backup_IP_MS_${outlet?outlet+'_':''}${today}`,
+    namaFileDefault:`backup_IP_FC_${outlet?outlet+'_':''}${today}`,
     confirm: CoreConfirm.show,
     onKosong: ()=>CoreToast.show('Tidak ada data untuk dibackup'),
     onSelesai: (nama)=>CoreToast.show(`✓ Backup diunduh: ${nama}`)
@@ -1160,8 +1169,18 @@ async function cekReminderBackup(){
   await CoreBackup.cekReminder({ onIngatkan: (pesan)=>CoreToast.show(pesan) });
 }
 
+/* ---- CoreNav: id layer aktif (null = layer belum terdaftar) ---- */
+let navTabId=null,navPanelId=null,navModalId=null;
+
 /* ---- tab switching ---- */
 function ganti(tab){
+  if(tab==='input'){
+    // Lepaskan jangkar back dulu; callback-nya yang memanggil ganti('input')
+    // kembali, supaya jalur "tap tab Input" dan "tekan back" identik.
+    if(navTabId!==null){ CoreNav.pop(); return; }
+  }else if(navTabId===null){
+    navTabId=CoreNav.push(()=>{ navTabId=null; ganti('input'); },'tab');
+  }
   ['input','trx','rekap'].forEach(t=>{
     document.getElementById('v'+t.charAt(0).toUpperCase()+t.slice(1)).classList.toggle('hidden',t!==tab);
     const btn=document.getElementById('tab'+t.charAt(0).toUpperCase()+t.slice(1));
@@ -1181,8 +1200,13 @@ function bukaPengaturan(){
   document.getElementById('inputOutlet').value=outlet;
   document.getElementById('statusOutlet').textContent=outlet?'✓ Tersimpan: '+outlet:'';
   document.getElementById('panelSetting').classList.remove('hidden');
+  navPanelId=CoreNav.push(()=>{
+    navPanelId=null;
+    document.getElementById('panelSetting').classList.add('hidden');
+  },'panelSetting');
 }
 function tutupPengaturan(){
+  if(navPanelId!==null){ CoreNav.pop(); return; }
   document.getElementById('panelSetting').classList.add('hidden');
 }
 document.getElementById('panelSetting').addEventListener('click',e=>{
@@ -1242,8 +1266,9 @@ document.getElementById('tglHari').addEventListener('change',async function(){
 
 /* ---- INIT ---- */
 (async function init(){
+  CoreNav.init();   // jangkar riwayat: tombol back HP tidak langsung menutup app
   try{
-    await CoreDB.buka({ dbName:'br_kr_DB', versi:1, store:'penjualan', keyPath:'tanggal' });
+    await CoreDB.buka({ dbName:'cdo_DB', versi:1, store:'penjualan', keyPath:'tanggal' });
     const today=CoreFormat.todayStr();
     document.getElementById('tglHari').value=today;
     await load(today);
